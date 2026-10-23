@@ -93,7 +93,13 @@ def decrypt(blob):
     if not key:
         fail("POWERDASH_KEY is not set. Add the repo secret — its value is the "
              "single line inside APPS/KEYS/powerdash-master-key.txt")
-    key = key.split()[-1]          # tolerate a pasted label or stray words
+    # A key copied out of a terminal arrives wrapped across lines, and
+    # sometimes with its label attached. Join the pieces back together and
+    # take the longest base64 run, which is the key itself.
+    import re
+    compact = "".join(key.split())
+    runs = re.findall(r"[A-Za-z0-9+/=]+", compact)
+    key = max(runs, key=len) if runs else ""
     try:
         raw = base64.b64decode(key, validate=True)
     except (binascii.Error, ValueError):
