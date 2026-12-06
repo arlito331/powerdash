@@ -1,0 +1,9 @@
+{
+  "appId": "com.powerfixinc.powerdash",
+  "appName": "PowerDash",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#0D0D0D"
+  }
+}

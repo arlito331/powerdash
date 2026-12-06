@@ -1,0 +1,55 @@
+default_platform(:ios)
+
+TEAM_ID = "M6V7WAF6DD"
+BUNDLE_ID = "com.powerfixinc.powerdash"
+
+platform :ios do
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_CONTENT"],
+      is_key_content_base64: true
+    )
+
+    setup_ci
+
+    match(
+      type: "appstore",
+      app_identifier: BUNDLE_ID,
+      api_key: api_key,
+      readonly: false
+    )
+
+    update_code_signing_settings(
+      path: "ios/App/App.xcodeproj",
+      use_automatic_signing: false,
+      team_id: TEAM_ID,
+      bundle_identifier: BUNDLE_ID,
+      code_sign_identity: "Apple Distribution",
+      profile_name: "match AppStore #{BUNDLE_ID}",
+      targets: ["App"]
+    )
+
+    # Packages are pre-resolved in the workflow with the system git provider.
+    # Skip gym's own -resolvePackageDependencies preflight (it uses Xcode's
+    # built-in git, which deadlocked on the capacitor-swift-pm checkout and
+    # hung the build to the 60-min timeout), and force the archive to use the
+    # system git too via -scmProvider system.
+    build_app(
+      project: "ios/App/App.xcodeproj",
+      scheme: "App",
+      configuration: "Release",
+      export_method: "app-store",
+      output_directory: "build",
+      skip_package_dependencies_resolution: true,
+      xcargs: "-scmProvider system CURRENT_PROJECT_VERSION=#{ENV['GITHUB_RUN_NUMBER'] || '1'} MARKETING_VERSION=1.0"
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      skip_waiting_for_build_processing: true
+    )
+  end
+end

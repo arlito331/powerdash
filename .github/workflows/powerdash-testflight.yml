@@ -1,0 +1,68 @@
+name: PowerDash TestFlight
+
+# Manual trigger only for now. Turn on the push trigger below once the five
+# signing secrets are set (otherwise every push would fail-email you).
+on:
+  workflow_dispatch:
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - "index.html"
+  #     - "app/**"
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Single source of truth: bundle the live dashboard into the app.
+      - name: Sync dashboard into app
+        working-directory: ${{ github.workspace }}
+        run: cp index.html app/www/index.html
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web deps and sync Capacitor
+        run: |
+          npm ci
+          npx cap sync ios
+
+      - name: Install fastlane
+        run: bundle install
+
+      # Scope the git token rewrite to ONLY the shared certs repo (a global
+      # rewrite deadlocks SPM's fetch of the public capacitor-swift-pm).
+      - name: Authenticate git for fastlane match
+        env:
+          CERTS_TOKEN: ${{ secrets.CERTS_TOKEN }}
+        run: |
+          if [ -z "$CERTS_TOKEN" ]; then
+            echo "::error::CERTS_TOKEN secret is not set — add it in repo Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${CERTS_TOKEN}@github.com/arlito331/fixwatch-certs".insteadOf "https://github.com/arlito331/fixwatch-certs"
+
+      # Pre-resolve SPM packages with system git (Xcode's built-in git
+      # deadlocks on the capacitor-swift-pm checkout).
+      - name: Pre-resolve Swift packages with system git
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project ios/App/App.xcodeproj -scheme App \
+            -scmProvider system
+
+      - name: Build and upload to TestFlight
+        run: bundle exec fastlane ios beta
+        env:
+          GIT_TERMINAL_PROMPT: 0
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
