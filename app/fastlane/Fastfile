@@ -15,6 +15,23 @@ platform :ios do
 
     setup_ci
 
+    # Best-effort: create the App Store Connect app record + register the App ID
+    # automatically with the API key, so no manual "New App" click is needed.
+    # If it already exists (or the API key can't create apps on this account),
+    # this is skipped and the build continues — match still registers the App ID.
+    begin
+      produce(
+        app_identifier: BUNDLE_ID,
+        app_name: "PowerDash",
+        app_version: "1.0",
+        sku: "powerdash-001",
+        language: "English",
+        api_key: api_key
+      )
+    rescue => e
+      UI.important("produce skipped (app may already exist or needs manual creation): #{e.message}")
+    end
+
     match(
       type: "appstore",
       app_identifier: BUNDLE_ID,
