@@ -381,7 +381,11 @@ const REPO       = 'arlito331/powerdash';
 const DATA_PATH  = 'data/leads.enc';   // AES-GCM ciphertext (see tools/encrypt_data.py)
 const KEYS_PATH  = 'data/keys.json';
 const API_BASE   = `https://api.github.com/repos/${REPO}/contents/`;
-const IS_LOCAL   = ['localhost','127.0.0.1','::1'].includes(location.hostname) || location.protocol === 'file:';
+// The native app (Capacitor) serves from capacitor://localhost, so a plain
+// hostname test would call it "local" and look for data inside the app bundle,
+// which holds only index.html. The app must always read the live GitHub copy.
+const IS_NATIVE  = !!window.Capacitor || location.protocol === 'capacitor:' || location.protocol === 'ionic:';
+const IS_LOCAL   = !IS_NATIVE && (['localhost','127.0.0.1','::1'].includes(location.hostname) || location.protocol === 'file:');
 const RAW_BASE   = IS_LOCAL ? './' : `https://raw.githubusercontent.com/${REPO}/main/`;
 const MILESTONES = [15, 30, 45];   // the follow-up cadence, in days since last contact
 
