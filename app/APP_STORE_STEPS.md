@@ -35,16 +35,19 @@ account-level, not app-level, so they work unchanged:
 | `ASC_KEY_CONTENT` | the `.p8` key, base64 |
 | `MATCH_PASSWORD` | the match encryption passphrase |
 
-### 2. App Store Connect app record
+### 2. App Store Connect app record — DONE Dec 6, 2026
 
-appstoreconnect.apple.com → My Apps → **+ New App**:
+Already created. Two things tripped us up, recorded here so they don't again:
 
-- Platform **iOS**
-- Name **PowerDash**
-- Bundle ID **com.powerfixinc.powerdash** (match will auto-register the App ID
-  on the first build; if it isn't in the dropdown yet, run the workflow once,
-  then create the record)
-- SKU **powerdash-001**
+- `produce` cannot create it. The installed fastlane rejects `api_key:` on that
+  action, so the step was removed from the Fastfile. The record is made by hand.
+- The App ID must exist **before** the record: developer.apple.com → Identifiers
+  → + → App → Explicit → `com.powerfixinc.powerdash`. match does not create it.
+- The name **PowerDash** is already taken on the App Store, so the record is
+  called **PowerFixDash**. This does not matter: the home-screen name comes from
+  `CFBundleDisplayName` in Info.plist, which is `PowerDash`.
+
+SKU `powerdash-001`.
 
 ### 3. First build
 
