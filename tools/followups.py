@@ -288,7 +288,10 @@ SUBJECTS = {
     "standing": "PowerFix standing — {today:%d %b}",
     "factory": "PowerFix pipeline for the factory — {today:%d %b}",
 }
-APP_URL = "https://powerdash.powerfixinc.com"
+# powerdash.powerfixinc.com has no DNS record yet, so every mail carried a
+# dead link. Point at the address that actually answers; switch back the day
+# the CNAME exists (see README).
+APP_URL = "https://arlito331.github.io/powerdash/"
 
 
 def subject_due(late, tod):
