@@ -1,6 +1,9 @@
 name: Daily follow-ups
 
 # 07:00 Panama (12:00 UTC), Monday to Friday.
+# Sends whenever something is late from before OR due today; silent only when
+# the board is clear. With the OWNER_MAIL secret set (AA:…, JK:…) each person
+# gets their own copy, their leads first.
 # --via auto walks the channels in order — WhatsApp, Gmail, then plain SMTP —
 # and stops at the first one that is configured. So it sends Gmail today and
 # WhatsApp by itself the day the Meta template is approved, with no edit here.
@@ -32,6 +35,7 @@ jobs:
           SMTP_USER:    ${{ secrets.SMTP_USER }}
           SMTP_PASS:    ${{ secrets.SMTP_PASS }}
           MAIL_TO:      ${{ secrets.MAIL_TO }}
+          OWNER_MAIL:   ${{ secrets.OWNER_MAIL }}
           WA_TOKEN:     ${{ secrets.WA_TOKEN }}
           WA_PHONE_ID:  ${{ secrets.WA_PHONE_ID }}
           WA_TO:        ${{ secrets.WA_TO }}

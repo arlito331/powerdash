@@ -135,34 +135,95 @@ def boxes_in(leads, stages):
     return round(sum(float(l.get("boxes") or 0) for l in leads if l.get("stage") in stages))
 
 
-def report_due(leads):
+def owner_of(lead):
+    return (lead.get("owner") or "?").strip().upper()
+
+
+def pending_items(leads, horizon=("overdue", "today", "soon")):
+    """Everything that needs a move: late first (oldest first), then today,
+    then the rest of the week."""
     rank = {"overdue": 0, "today": 1, "soon": 2}
     items = []
     for l in leads:
         state, days, label = due_info(l)
-        if state in rank:
-            # late: most overdue first; upcoming: soonest first
+        if state in rank and state in horizon:
             items.append((rank[state], -days if state == "overdue" else days,
                           state, days, label, l))
     items.sort(key=lambda x: (x[0], x[1]))
+    return [i[2:] for i in items]
+
+
+def line_for(state, days, label, l):
+    mark = f"LATE {days}d" if state == "overdue" and days else \
+           "LATE" if state == "overdue" else "TODAY" if state == "today" else f"in {days}d"
+    rows = [f"[{mark}] {nice(l)} · {stage_label(l)} · {owner_of(l)}",
+            f"    {label}"]
+    if l.get("phone"):
+        rows.append(f"    {l['phone']}")
+    return rows
+
+
+def by_person(items):
+    """-> {owner: (late, today)} so each person sees their own load."""
+    tally = {}
+    for state, days, label, l in items:
+        o = owner_of(l)
+        late, tod = tally.get(o, (0, 0))
+        tally[o] = (late + (state == "overdue"), tod + (state == "today"))
+    return tally
+
+
+def report_due(leads, me=None):
+    """The daily list: what is late from before and what is due today, with
+    this week after it. With `me` (an owner code like AA or JK) the person's
+    own leads come first and the rest follow, so nothing is hidden but the
+    part that is theirs is unmistakable."""
+    items = pending_items(leads)
+    now = [i for i in items if i[0] in ("overdue", "today")]
     if not items:
-        return f"Follow-ups — {TODAY:%d %b}\n\nNothing due. Every lead has a date in the future."
-    out = [f"Follow-ups due — {TODAY:%d %b %Y}", ""]
-    late = sum(1 for i in items if i[2] == "overdue")
-    out.append(f"{late} late, {sum(1 for i in items if i[2] == 'today')} today, "
-               f"{sum(1 for i in items if i[2] == 'soon')} this week.")
-    out.append("")
-    for _, _, state, days, label, l in items:
-        mark = "LATE" if state == "overdue" else "TODAY" if state == "today" else f"in {days}d"
-        if state == "overdue" and days:
-            mark = f"LATE {days}d"
-        out.append(f"[{mark}] {nice(l)} · {stage_label(l)} · {l.get('owner') or '?'}")
-        out.append(f"    {label}")
-        if l.get("phone"):
-            out.append(f"    {l['phone']}")
-        out.append("")
-    out.append("Open PowerDash to log what you did: https://powerdash.powerfixinc.com")
-    return "\n".join(out)
+        return (f"Follow-ups — {TODAY:%d %b %Y}\n\n"
+                "Nothing pending today and nothing left over from before.")
+
+    late = sum(1 for i in items if i[0] == "overdue")
+    tod = sum(1 for i in items if i[0] == "today")
+    week = sum(1 for i in items if i[0] == "soon")
+
+    head = [f"Follow-ups — {TODAY:%d %b %Y}", ""]
+    rest = f" {week} more this week." if week else ""
+    if now:
+        head.append(f"{late} left over from before, {tod} due today.{rest}")
+    else:
+        head.append(f"Nothing late and nothing due today.{rest or ' The board is clear.'}")
+    tally = by_person(items)
+    if len(tally) > 1:
+        head.append("  " + " · ".join(
+            f"{o}: {l} late, {t} today" for o, (l, t) in sorted(tally.items())))
+    head.append("")
+
+    def block(title, rows):
+        if not rows:
+            return []
+        out = [f"{title} ({len(rows)})", ""]
+        for state, days, label, l in rows:
+            out += line_for(state, days, label, l) + [""]
+        return out
+
+    body = []
+    if me:
+        mine = [i for i in items if owner_of(i[3]) == me.upper()]
+        others = [i for i in items if owner_of(i[3]) != me.upper()]
+        body += block(f"YOURS — {me.upper()}", [i for i in mine if i[0] != "soon"])
+        body += block(f"YOURS — LATER THIS WEEK", [i for i in mine if i[0] == "soon"])
+        body += block("THE REST OF THE BOARD", others)
+        if not mine:
+            body = ["Nothing on your plate today.", ""] + body
+    else:
+        body += block("LEFT OVER FROM BEFORE", [i for i in items if i[0] == "overdue"])
+        body += block("DUE TODAY", [i for i in items if i[0] == "today"])
+        body += block("LATER THIS WEEK", [i for i in items if i[0] == "soon"])
+
+    return "\n".join(head + body +
+                     ["Open PowerDash to log what you did: " + APP_URL])
 
 
 def report_standing(leads):
@@ -223,11 +284,23 @@ def report_factory(leads):
 
 REPORTS = {"due": report_due, "standing": report_standing, "factory": report_factory}
 SUBJECTS = {
-    "due": "PowerFix follow-ups — {late} late",
+    "due": "PowerFix follow-ups — {late} late",   # replaced by subject_due()
     "standing": "PowerFix standing — {today:%d %b}",
     "factory": "PowerFix pipeline for the factory — {today:%d %b}",
 }
 APP_URL = "https://powerdash.powerfixinc.com"
+
+
+def subject_due(late, tod):
+    """Say in the subject line what is waiting, so it reads on a phone
+    without opening the mail."""
+    if late and tod:
+        return f"PowerFix — {late} left over, {tod} due today"
+    if late:
+        return f"PowerFix — {late} left over from before"
+    if tod:
+        return f"PowerFix — {tod} due today"
+    return f"PowerFix — nothing pending {TODAY:%d %b}"
 
 
 # --------------------------------------------------------------------------
@@ -342,6 +415,32 @@ def clean(v):
     for ch in ("\u00a0", "\u200b", "\u2060", "\ufeff"):
         v = v.replace(ch, " " if ch == "\u00a0" else "")
     return v.strip()
+
+
+def owner_mail():
+    """OWNER_MAIL pairs each owner code with an address:
+        AA:ariel@powerfixinc.com, JK:joel@powerfixinc.com
+    (a JSON object works too). When it is set, every person gets their own
+    copy of the daily list with their leads first and the rest of the board
+    under it. Unset, everyone on MAIL_TO gets the same shared list."""
+    v = cfg("owner_mail")
+    if not v:
+        return {}
+    if isinstance(v, dict):
+        return {str(k).strip().upper(): clean(str(a)) for k, a in v.items() if clean(str(a))}
+    s = clean(str(v))
+    if s.startswith("{"):
+        try:
+            return {str(k).strip().upper(): clean(str(a)) for k, a in json.loads(s).items() if clean(str(a))}
+        except ValueError:
+            return {}
+    out = {}
+    for part in s.replace(";", ",").split(","):
+        if ":" in part:
+            code, addr = part.split(":", 1)
+            if clean(addr):
+                out[clean(code).upper()] = clean(addr)
+    return out
 
 
 def recipients(key):
@@ -524,10 +623,14 @@ def dispatch(kind, leads, body, short, subject, via, dry=False):
                 results.append(send_whatsapp(wa_line))
             elif ch == "imessage":
                 results.append(send_imessage(short))
-            elif ch == "gmail":
-                results.append(send_gmail(subject, body))
-            elif ch == "email":
-                results.append(send_email(subject, body))
+            elif ch in ("gmail", "email"):
+                send = send_gmail if ch == "gmail" else send_email
+                people = owner_mail() if kind == "due" else {}
+                if people:
+                    for code, addr in sorted(people.items()):
+                        results.append(send(subject, REPORTS["due"](leads, me=code), [addr]))
+                else:
+                    results.append(send(subject, body))
             else:
                 problems.append(f"{ch}: unknown channel")
                 continue
@@ -568,16 +671,21 @@ def main():
     leads = fetch_remote() if "--remote" in args else load()
     body = REPORTS[kind](leads)
     short = SHORT[kind](leads)
-    late = sum(1 for l in leads if due_info(l)[0] == "overdue")
-    subject = SUBJECTS[kind].format(late=late, today=TODAY)
+    states = [due_info(l)[0] for l in leads]
+    late = sum(1 for s in states if s == "overdue")
+    due_today = sum(1 for s in states if s == "today")
+    subject = subject_due(late, due_today) if kind == "due" \
+        else SUBJECTS[kind].format(late=late, today=TODAY)
 
     if "--send" not in args and "--dry-run" not in args:
         print(subject, "\n")
         print(body)
         return
 
-    if kind == "due" and late == 0 and "--always" not in args:
-        print("nothing late — nothing sent (pass --always to send anyway)")
+    # Anything left over from before, or anything due today, is worth a
+    # message. Only a completely clear board stays silent.
+    if kind == "due" and late + due_today == 0 and "--always" not in args:
+        print("nothing pending today — nothing sent (pass --always to send anyway)")
         return
 
     results, problems = dispatch(kind, leads, body, short, subject, via,

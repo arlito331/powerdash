@@ -108,8 +108,12 @@ rather use an app password.
 
 Two schedules, both already written:
 
-- **Daily** — weekdays 07:00 Panama, the follow-up list. Silent when nothing
-  is late, so the message keeps meaning something.
+- **Daily** — weekdays 07:00 Panama, the follow-up list: what is left over
+  from before and what is due today, with the rest of the week under it.
+  It goes out whenever either of those has something in it, and stays silent
+  only when the board is clear, so the message keeps meaning something.
+  Set `OWNER_MAIL` and each person gets their own copy with their leads
+  first, the rest of the board after.
 - **Weekly** — Mondays 08:00 Panama, the standing for you and Joel, then the
   short pipeline report for the factory.
 
@@ -174,6 +178,7 @@ Settings → Secrets and variables → Actions:
 | `SMTP_HOST` / `SMTP_PORT` | only for the SMTP fallback: `smtp.gmail.com` / `587` |
 | `SMTP_USER` / `SMTP_PASS` | only for the SMTP fallback: the sending Gmail and an **app password** |
 | `MAIL_TO` | the two of you, comma separated |
+| `OWNER_MAIL` | optional — one copy per person, their leads first: `AA:ariel@…, JK:joel@…` |
 | `MAIL_TO_FACTORY` | optional — who gets the Monday factory report |
 | `WA_TOKEN` | the permanent token from Meta |
 | `WA_PHONE_ID` | the Phone number ID |
